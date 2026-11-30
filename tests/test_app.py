@@ -162,6 +162,14 @@ class HandlerTest(unittest.TestCase):
         self.assertNotIn("주택 임대차 계약의 신고",
                          " ".join(app.legal_terms("전입신고랑 확정일자는 언제까지 해야 해요?")))
 
+    def test_broken_furniture_maps_to_repair_terms(self):
+        # 버그 재현: '침대가 부러졌어 … 사야해?'에 법령 용어가 붙지 않아 엉뚱한 조문만 검색 → 근거 없음
+        for q in ["월세로 지금 거주 하고 있는데 침대가 부러졌어 이거 내가 사야해?",
+                  "옵션 에어컨이 망가졌는데 집주인이 바꿔줘야 해?",
+                  "세탁기 안돼요 교체해 달라고 해도 돼요?"]:
+            self.assertIn("수선의무", app.legal_terms(q), q)
+        self.assertNotIn("수선의무", app.legal_terms("방이 깨끗한지 어떻게 확인해요?"))
+
     def test_check_citations(self):
         text, used = app.check_citations("a [2] b [1, 9] c [3]", 3)
         self.assertEqual(text, "a [2] b [1] c [3]")
