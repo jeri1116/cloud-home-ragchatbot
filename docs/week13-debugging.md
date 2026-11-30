@@ -1,4 +1,4 @@
-# 3주차 디버깅 이력 — RAG 챗봇 MVP
+# 13주차 디버깅 이력 — RAG 챗봇 MVP
 
 - 서비스 주소: https://d2edk14i39gjpl.cloudfront.net
 - GitHub 저장소: https://github.com/jeri1116/cloud-home-ragchatbot
@@ -19,7 +19,7 @@
 | 8 | 검색 | 7번 수정 후에도 '전입신고' 질문에 전월세 신고 조문이 섞임 | 해결 |
 | 9 | 모니터링 | 오류를 502로 처리하자 Lambda 오류 경보가 울리지 않는 구조 | 해결 |
 
-근거 파일: `docs/evidence/week3/` (실행 결과 원문), `docs/screenshots/week3/` (화면)
+근거 파일: `docs/evidence/week13/` (실행 결과 원문), `docs/screenshots/week13/` (화면)
 
 ---
 
@@ -28,7 +28,7 @@
 - **현상**: `scripts/prepare_docs.py` 실행 결과 `부동산 거래신고 등에 관한 법률`의 시행일이 **2027-09-09**로 나옴. 오늘(2026-11-30) 기준 아직 시행 전인데 메타데이터 상태가 '현행'으로 저장됨.
 - **원인**: 원문 저장소(legalize-kr)는 '공포된 최신본'을 담는다. 공포만 되고 시행 전인 개정본도 최신본이 된다.
 - **수정**: 받은 파일의 시행일이 오늘보다 뒤면, GitHub 커밋 이력을 거슬러 올라가 **시행일이 오늘 이전인 버전**을 쓰도록 함. 상태 메타데이터도 시행일로 계산(`현행`/`시행 예정`)하고, 검색은 `status = 현행` 필터를 건다.
-- **확인**: `(최신본은 시행 전 → 시행 중인 버전 38a1756 사용)` → `시행 2024-05-17, 현행`으로 적재 (`docs/evidence/week3/kb.txt`).
+- **확인**: `(최신본은 시행 전 → 시행 중인 버전 38a1756 사용)` → `시행 2024-05-17, 현행`으로 적재 (`docs/evidence/week13/kb.txt`).
 
 ## 2. 생성 모델 프로파일 없음 / Sonnet 5 계열 호출 거부
 
@@ -41,7 +41,7 @@
 ## 3. 배포 후 모든 질문이 HTTP 502
 
 - **현상**: 배포·KB 동기화(136/136 성공) 후 대표 질문 6개 모두 `HTTP 502 답변을 만드는 중 오류가 발생했습니다`.
-- **원인 확인**: CloudWatch Logs에서 Lambda 스택 트레이스 확인 (`docs/evidence/week3/error_usecase_form.txt`, 그림 22). 검색(Retrieve)은 통과했고 생성(Converse)에서 실패:
+- **원인 확인**: CloudWatch Logs에서 Lambda 스택 트레이스 확인 (`docs/evidence/week13/error_usecase_form.txt`, 그림 22). 검색(Retrieve)은 통과했고 생성(Converse)에서 실패:
   `ResourceNotFoundException: Model use case details have not been submitted for this account.`
   Anthropic 모델은 계정당 한 번 '사용 목적 신청서(First Time Use)'를 내야 한다. 처음 CLI 호출 1회는 통과됐지만 이후 거부됨.
 - **수정**: Bedrock 콘솔 → Playground에서 Claude Sonnet 4.6 실행 → 사용 목적 신청서 제출 (기존 'Model access' 페이지는 폐지됨).
@@ -84,7 +84,7 @@
 
 ## 9. Lambda 오류 경보가 울리지 않는 구조 (설계 검토 중 발견)
 
-- **현상**: Bedrock 오류 시 사용자에게 안내 문구를 주려고 Lambda가 예외를 잡아 502를 반환하도록 바꾸자, 2주차에 만든 `Lambda Errors` 경보가 오류를 세지 못하게 됨.
+- **현상**: Bedrock 오류 시 사용자에게 안내 문구를 주려고 Lambda가 예외를 잡아 502를 반환하도록 바꾸자, 12주차에 만든 `Lambda Errors` 경보가 오류를 세지 못하게 됨.
 - **수정**: 경보 지표를 `AWS/ApiGateway 5XXError`로 변경, 평균 지연 경보 기준도 생성 시간을 반영해 5초 → 15초.
 - **확인**: `cfn-lint` 통과, 3번 오류 당시 API가 502를 반환한 것을 로그로 확인.
 

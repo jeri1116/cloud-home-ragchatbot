@@ -1,7 +1,7 @@
-"""3주차 보고서용 실행 화면을 캡처한다 (시스템 Chrome + Playwright).
+"""13주차 보고서용 실행 화면을 캡처한다 (시스템 Chrome + Playwright).
 
-사용: .venv/bin/python scripts/capture_week3.py <CloudFront URL>
-결과: docs/screenshots/week3/*.png
+사용: .venv/bin/python scripts/capture_week13.py <CloudFront URL>
+결과: docs/screenshots/week13/*.png
 """
 
 import pathlib
@@ -13,8 +13,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from capture_screens import term_html  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-EVID = ROOT / "docs" / "evidence" / "week3"
-OUT = ROOT / "docs" / "screenshots" / "week3"
+EVID = ROOT / "docs" / "evidence" / "week13"
+OUT = ROOT / "docs" / "screenshots" / "week13"
 OUT.mkdir(parents=True, exist_ok=True)
 
 QUESTIONS = [

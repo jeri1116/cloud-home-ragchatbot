@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  자취방 계약 안내 RAG 챗봇 - 3주차 MVP (서울 리전).
+  자취방 계약 안내 RAG 챗봇 - 13주차 MVP (서울 리전).
   S3(문서/프론트엔드) + CloudFront(OAC) + API Gateway + Lambda + DynamoDB + CloudWatch/SNS
   + Bedrock Knowledge Bases(Titan Text Embeddings V2, S3 Vectors) + Bedrock Claude.
 

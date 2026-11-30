@@ -4,10 +4,10 @@
 법령·공공기관 자료 근거와 출처·기준일과 함께 알려주는 RAG 챗봇입니다.
 
 > 클라우드 아키텍처 실습 과제 · 한양대학교 ERICA
-> 현재 단계: **3주차 — RAG 챗봇 MVP** · 서비스 주소: https://d2edk14i39gjpl.cloudfront.net
-> 디버깅 이력: [docs/week3-debugging.md](docs/week3-debugging.md) · 실행 화면: [docs/screenshots/week3/](docs/screenshots/week3/)
+> 현재 단계: **13주차 — RAG 챗봇 MVP** · 서비스 주소: https://d2edk14i39gjpl.cloudfront.net
+> 디버깅 이력: [docs/week13-debugging.md](docs/week13-debugging.md) · 실행 화면: [docs/screenshots/week13/](docs/screenshots/week13/)
 
-## 아키텍처 (3주차 구현 범위)
+## 아키텍처 (13주차 구현 범위)
 
 ```
 사용자 ──HTTPS──▶ CloudFront ──(OAC)──▶ S3 (프론트엔드, 비공개)
@@ -30,7 +30,7 @@ S3 문서 저장소: raw/ · pending/ · processed/ · reports/  (버전 관리,
 CloudWatch Logs(14일) · 오류/지연 경보 ──▶ SNS 알림
 ```
 
-| 구성 요소 | 3주차 (현재) | 이후 주차 |
+| 구성 요소 | 13주차 (현재) | 이후 주차 |
 |---|---|---|
 | 웹 프론트엔드 | S3 + CloudFront(OAC) 채팅 화면, 근거 번호 → 출처 카드(조문 원문·시행일·원문 링크) | WAF, 체크리스트·계산기 |
 | 백엔드 API | API Gateway + Lambda: 검색 → 생성 → 근거 대조 → 저장 | 스트리밍 응답, Guardrails |
