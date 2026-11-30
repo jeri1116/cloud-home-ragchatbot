@@ -1,14 +1,29 @@
 $ .venv/bin/python -m unittest discover -s tests -v
 test_bedrock_error_returns_502_with_disclaimer (test_app.HandlerTest.test_bedrock_error_returns_502_with_disclaimer) ... chat failed
+Traceback (most recent call last):
+  File "/Users/choheeyeon/Desktop/클아/자취-rag-chatbot/tests/../backend/chat/app.py", line 408, in handler
     return chat(event)
+  File "/Users/choheeyeon/Desktop/클아/자취-rag-chatbot/tests/../backend/chat/app.py", line 337, in chat
     hits = retrieve(query, stage, legal_terms(masked))
+  File "/Users/choheeyeon/Desktop/클아/자취-rag-chatbot/tests/../backend/chat/app.py", line 164, in retrieve
     results = _kb_search(query, RETRIEVE_K)
+  File "/Users/choheeyeon/Desktop/클아/자취-rag-chatbot/tests/../backend/chat/app.py", line 142, in _kb_search
     res = _get_agent_rt().retrieve(
         knowledgeBaseId=os.environ["KNOWLEDGE_BASE_ID"],
     ...<6 lines>...
         },
     )
+  File "/opt/homebrew/Caskroom/miniconda/base/lib/python3.13/unittest/mock.py", line 1169, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Caskroom/miniconda/base/lib/python3.13/unittest/mock.py", line 1173, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Caskroom/miniconda/base/lib/python3.13/unittest/mock.py", line 1234, in _execute_mock_call
+    raise effect
+RuntimeError: boom
 ok
+test_broken_furniture_maps_to_repair_terms (test_app.HandlerTest.test_broken_furniture_maps_to_repair_terms) ... ok
 test_chat_no_evidence_from_model (test_app.HandlerTest.test_chat_no_evidence_from_model) ... ok
 test_chat_no_evidence_when_scores_low (test_app.HandlerTest.test_chat_no_evidence_when_scores_low) ... ok
 test_chat_rag_flow (test_app.HandlerTest.test_chat_rag_flow) ... ok
@@ -27,7 +42,7 @@ test_stage_bonus_reorders (test_app.HandlerTest.test_stage_bonus_reorders) ... o
 test_term_query_brings_core_article (test_app.HandlerTest.test_term_query_brings_core_article) ... ok
 
 ----------------------------------------------------------------------
-Ran 17 tests in 0.014s
+Ran 18 tests in 0.007s
 
 OK
 

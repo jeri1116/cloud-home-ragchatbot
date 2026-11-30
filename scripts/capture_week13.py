@@ -24,6 +24,7 @@ QUESTIONS = [
     ("14_q_report.png", "계약", "월세 계약하면 전월세 신고를 꼭 해야 하나요?"),
     ("15_q_special_terms.png", "계약", "2년 안 채우고 나가면 위약금 내라는 특약을 넣자는데 괜찮나요?"),
     ("16_q_no_evidence.png", "계약", "근처 맛집 추천해줘"),
+    ("18_q_bed.png", "거주", "월세로 지금 거주 하고 있는데 침대가 부러졌어 이거 내가 사야해?"),  # 디버깅 10
 ]
 
 
@@ -78,7 +79,7 @@ def main(site: str) -> None:
         # 20~) 터미널 확인 결과
         for name, title, src in [
             ("20_kb_ingestion.png", "문서 준비 → S3 processed/ → Knowledge Bases 동기화", "kb.txt"),
-            ("21_tests.png", "단위 테스트 17개 · 템플릿 검사", "tests.txt"),
+            ("21_tests.png", "단위 테스트 18개 · 템플릿 검사", "tests.txt"),
             ("22_error_usecase_form.png", "CloudWatch Logs — 오류 1: Claude 사용 신청서 미제출 (HTTP 502)", "error_usecase_form.txt"),
         ]:
             doc = term_html(title, (EVID / src).read_text())
