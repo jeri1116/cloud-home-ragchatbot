@@ -1,0 +1,55 @@
+$ .venv/bin/python scripts/prepare_docs.py
+housing-lease-act            주택임대차보호법 (법률, 시행 2026-01-02, 현행) → 조문 41개
+housing-lease-decree         주택임대차보호법 시행령 (대통령령, 시행 2026-07-01, 현행) → 조문 35개
+civil-act-lease              민법 (법률, 시행 2026-03-17, 현행) → 조문 36개
+fixed-date-rule              주택임대차계약증서상의 확정일자 부여 및 임대차 정보제공에 관한 규칙 (법무부령, 시행 2022-02-07, 현행) → 조문 12개
+  (최신본은 시행 전 → 시행 중인 버전 38a1756 사용)
+real-estate-report-act       부동산 거래신고 등에 관한 법률 (법률, 시행 2024-05-17, 현행) → 조문 5개
+real-estate-report-decree    부동산 거래신고 등에 관한 법률 시행령 (대통령령, 시행 2026-10-01, 현행) → 조문 1개
+broker-act                   공인중개사법 (법률, 시행 2026-08-28, 현행) → 조문 4개
+broker-rule                  공인중개사법 시행규칙 (국토교통부령, 시행 2026-08-28, 현행) → 조문 1개
+resident-registration-act    주민등록법 (법률, 시행 2025-07-22, 현행) → 조문 1개
+합계 136개 청크 → data/processed
+
+$ aws s3 ls s3://<docs-bucket>/processed/ --recursive | wc -l
+     273
+
+$ aws bedrock-agent get-knowledge-base (요약)
+{
+    "name": "jachwi-rag-kb-dev",
+    "status": "ACTIVE",
+    "embedding": "arn:aws:bedrock:ap-northeast-2::foundation-model/amazon.titan-embed-text-v2:0",
+    "storage": "S3_VECTORS"
+}
+
+$ aws bedrock-agent list-ingestion-jobs (최근 1건)
+{
+    "status": "COMPLETE",
+    "startedAt": "2026-11-30T07:36:25.740861+00:00",
+    "stats": {
+        "numberOfDocumentsScanned": 136,
+        "numberOfMetadataDocumentsScanned": 136,
+        "numberOfNewDocumentsIndexed": 0,
+        "numberOfModifiedDocumentsIndexed": 0,
+        "numberOfMetadataDocumentsModified": 0,
+        "numberOfDocumentsDeleted": 0,
+        "numberOfDocumentsFailed": 0,
+        "numberOfDocumentsSkipped": 0
+    }
+}
+
+## 최초 배포 때 KB 동기화 결과 (scripts/deploy.sh 출력)
+KB 동기화 시작: CWWXVS4MRW
+[
+    "COMPLETE",
+    {
+        "numberOfDocumentsScanned": 136,
+        "numberOfMetadataDocumentsScanned": 136,
+        "numberOfNewDocumentsIndexed": 136,
+        "numberOfModifiedDocumentsIndexed": 0,
+        "numberOfMetadataDocumentsModified": 0,
+        "numberOfDocumentsDeleted": 0,
+        "numberOfDocumentsFailed": 0,
+        "numberOfDocumentsSkipped": 0
+    },
+    null

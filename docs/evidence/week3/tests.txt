@@ -1,0 +1,35 @@
+$ .venv/bin/python -m unittest discover -s tests -v
+test_bedrock_error_returns_502_with_disclaimer (test_app.HandlerTest.test_bedrock_error_returns_502_with_disclaimer) ... chat failed
+    return chat(event)
+    hits = retrieve(query, stage, legal_terms(masked))
+    results = _kb_search(query, RETRIEVE_K)
+    res = _get_agent_rt().retrieve(
+        knowledgeBaseId=os.environ["KNOWLEDGE_BASE_ID"],
+    ...<6 lines>...
+        },
+    )
+ok
+test_chat_no_evidence_from_model (test_app.HandlerTest.test_chat_no_evidence_from_model) ... ok
+test_chat_no_evidence_when_scores_low (test_app.HandlerTest.test_chat_no_evidence_when_scores_low) ... ok
+test_chat_rag_flow (test_app.HandlerTest.test_chat_rag_flow) ... ok
+test_chat_validation (test_app.HandlerTest.test_chat_validation) ... ok
+test_check_citations (test_app.HandlerTest.test_check_citations) ... ok
+test_generic_terms_get_no_title_bonus (test_app.HandlerTest.test_generic_terms_get_no_title_bonus) ... ok
+test_health (test_app.HandlerTest.test_health) ... ok
+test_markdown_removed (test_app.HandlerTest.test_markdown_removed) ... ok
+test_mask_pii (test_app.HandlerTest.test_mask_pii) ... ok
+test_mask_pii_followed_by_korean (test_app.HandlerTest.test_mask_pii_followed_by_korean) ... ok
+test_mask_pii_keeps_dates (test_app.HandlerTest.test_mask_pii_keeps_dates) ... ok
+test_one_law_cannot_take_all_slots (test_app.HandlerTest.test_one_law_cannot_take_all_slots) ... ok
+test_partial_answer_with_no_evidence_token (test_app.HandlerTest.test_partial_answer_with_no_evidence_token) ... ok
+test_rejects_without_cloudfront_header (test_app.HandlerTest.test_rejects_without_cloudfront_header) ... ok
+test_stage_bonus_reorders (test_app.HandlerTest.test_stage_bonus_reorders) ... ok
+test_term_query_brings_core_article (test_app.HandlerTest.test_term_query_brings_core_article) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.014s
+
+OK
+
+$ .venv/bin/cfn-lint template.yaml
+lint OK

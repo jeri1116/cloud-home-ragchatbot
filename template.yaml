@@ -1,9 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  자취방 계약 안내 RAG 챗봇 - 2주차 기본 실행 환경 (서울 리전).
-  S3(문서/프론트엔드) + CloudFront(OAC) + API Gateway + Lambda + DynamoDB + CloudWatch/SNS.
-  Bedrock Knowledge Bases, OpenSearch Serverless, 수집/처리 Lambda는 이후 주차에 추가한다.
+  자취방 계약 안내 RAG 챗봇 - 3주차 MVP (서울 리전).
+  S3(문서/프론트엔드) + CloudFront(OAC) + API Gateway + Lambda + DynamoDB + CloudWatch/SNS
+  + Bedrock Knowledge Bases(Titan Text Embeddings V2, S3 Vectors) + Bedrock Claude.
 
 Parameters:
   Stage:
@@ -19,6 +19,14 @@ Parameters:
     Type: String
     Default: ""
     Description: 오류 알람을 받을 관리자 이메일 (비우면 구독 생략)
+  GenerationModelId:
+    Type: String
+    Default: global.anthropic.claude-sonnet-4-6
+    Description: 답변 생성 모델 (교차 리전 추론 프로파일 ID)
+  GenerationModelName:
+    Type: String
+    Default: anthropic.claude-sonnet-4-6
+    Description: 추론 프로파일이 가리키는 기반 모델 ID (IAM 권한 범위 지정용)
 
 Conditions:
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
@@ -27,8 +35,8 @@ Globals:
   Function:
     Runtime: python3.13
     Architectures: [arm64]
-    MemorySize: 256
-    Timeout: 10
+    MemorySize: 512
+    Timeout: 29
     Tracing: Active
 
 Resources:
@@ -156,6 +164,102 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
 
+  # ───────────── 벡터 검색 저장소: S3 Vectors + Bedrock Knowledge Bases ─────────────
+  # 기획서의 OpenSearch Serverless 대신 사용량 과금인 S3 Vectors를 쓴다 (MVP 비용 절감)
+  VectorBucket:
+    Type: AWS::S3Vectors::VectorBucket
+    Properties:
+      VectorBucketName: !Sub jachwi-rag-vectors-${AWS::AccountId}-${Stage}
+
+  VectorIndex:
+    Type: AWS::S3Vectors::Index
+    Properties:
+      VectorBucketArn: !GetAtt VectorBucket.VectorBucketArn
+      IndexName: law-chunks
+      DataType: float32
+      Dimension: 1024
+      DistanceMetric: cosine
+      # 조문 본문은 필터용 메타데이터 한도(2KB)를 넘으므로 필터 대상에서 뺀다
+      MetadataConfiguration:
+        NonFilterableMetadataKeys:
+          - AMAZON_BEDROCK_TEXT
+          - AMAZON_BEDROCK_METADATA
+
+  KnowledgeBaseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/*
+      Policies:
+        - PolicyName: kb-access
+          PolicyDocument:
+            Statement:
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.titan-embed-text-v2:0
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt DocsBucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix: ["processed/*"]
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${DocsBucket.Arn}/processed/*
+              - Effect: Allow
+                Action:
+                  - s3vectors:PutVectors
+                  - s3vectors:GetVectors
+                  - s3vectors:DeleteVectors
+                  - s3vectors:QueryVectors
+                  - s3vectors:GetIndex
+                Resource: !GetAtt VectorIndex.IndexArn
+
+  KnowledgeBase:
+    Type: AWS::Bedrock::KnowledgeBase
+    Properties:
+      Name: !Sub jachwi-rag-kb-${Stage}
+      Description: 주택 임대차 관련 법령 조문 (조 단위 청크)
+      RoleArn: !GetAtt KnowledgeBaseRole.Arn
+      KnowledgeBaseConfiguration:
+        Type: VECTOR
+        VectorKnowledgeBaseConfiguration:
+          EmbeddingModelArn: !Sub arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.titan-embed-text-v2:0
+          EmbeddingModelConfiguration:
+            BedrockEmbeddingModelConfiguration:
+              Dimensions: 1024
+              EmbeddingDataType: FLOAT32
+      StorageConfiguration:
+        Type: S3_VECTORS
+        S3VectorsConfiguration:
+          VectorBucketArn: !GetAtt VectorBucket.VectorBucketArn
+          IndexArn: !GetAtt VectorIndex.IndexArn
+
+  KnowledgeBaseDataSource:
+    Type: AWS::Bedrock::DataSource
+    Properties:
+      Name: processed-docs
+      KnowledgeBaseId: !Ref KnowledgeBase
+      DataDeletionPolicy: DELETE
+      DataSourceConfiguration:
+        Type: S3
+        S3Configuration:
+          BucketArn: !GetAtt DocsBucket.Arn
+          InclusionPrefixes: [processed/]
+      # 조 단위로 미리 나눠 두었으므로 KB에서는 다시 나누지 않는다
+      VectorIngestionConfiguration:
+        ChunkingConfiguration:
+          ChunkingStrategy: NONE
+
   # ───────────── 백엔드 API: API Gateway(REST, 스로틀링) + Lambda ─────────────
   ChatApi:
     Type: AWS::Serverless::Api
@@ -181,7 +285,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub jachwi-rag-chat-${Stage}
-      Description: 질문 처리 Lambda (2주차 - 입력 검사·개인정보 가림·대화 저장, RAG 연결 전)
+      Description: 질문 처리 Lambda (입력 검사·개인정보 가림 → KB 검색 → Claude 답변 → 대화 저장)
       CodeUri: backend/chat/
       Handler: app.handler
       LoggingConfig:
@@ -192,7 +296,9 @@ Resources:
           ORIGIN_VERIFY_SECRET: !Ref OriginVerifySecret
           STAGE: !Ref Stage
           CONVERSATION_TTL_DAYS: "30"
-      # 최소 권한: 이 테이블에 대한 쓰기·조회만 허용
+          KNOWLEDGE_BASE_ID: !Ref KnowledgeBase
+          MODEL_ID: !Ref GenerationModelId
+      # 최소 권한: 이 테이블 쓰기·조회, 이 KB 검색, 이 생성 모델 호출만 허용
       Policies:
         - Statement:
             - Effect: Allow
@@ -200,6 +306,16 @@ Resources:
                 - dynamodb:PutItem
                 - dynamodb:Query
               Resource: !GetAtt ConversationsTable.Arn
+            - Effect: Allow
+              Action: bedrock:Retrieve
+              Resource: !GetAtt KnowledgeBase.KnowledgeBaseArn
+            # 글로벌 교차 리전 추론: 프로파일 + 프로파일이 가리키는 기반 모델(리전 없는 ARN 포함)
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${GenerationModelId}
+                - !Sub arn:aws:bedrock:${AWS::Region}::foundation-model/${GenerationModelName}
+                - !Sub arn:aws:bedrock:::foundation-model/${GenerationModelName}
       Events:
         Health:
           Type: Api
@@ -256,12 +372,13 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub jachwi-rag-chat-errors-${Stage}
-      AlarmDescription: 질문 처리 Lambda 오류 발생
-      Namespace: AWS/Lambda
-      MetricName: Errors
+      # Lambda가 Bedrock 오류를 잡아 502로 돌려주므로 Lambda Errors 대신 API 5XX를 본다
+      AlarmDescription: 질문 처리 API 5XX 오류 발생 (Bedrock 호출 실패 포함)
+      Namespace: AWS/ApiGateway
+      MetricName: 5XXError
       Dimensions:
-        - Name: FunctionName
-          Value: !Ref ChatFunction
+        - Name: ApiName
+          Value: !Sub jachwi-rag-api-${Stage}
       Statistic: Sum
       Period: 300
       EvaluationPeriods: 1
@@ -274,7 +391,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub jachwi-rag-chat-latency-${Stage}
-      AlarmDescription: 질문 처리 Lambda 평균 지연 5초 초과
+      AlarmDescription: 질문 처리 Lambda 평균 지연 15초 초과 (검색 + 답변 생성 포함)
       Namespace: AWS/Lambda
       MetricName: Duration
       Dimensions:
@@ -283,7 +400,7 @@ Resources:
       Statistic: Average
       Period: 300
       EvaluationPeriods: 1
-      Threshold: 5000
+      Threshold: 15000
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
@@ -307,3 +424,7 @@ Outputs:
     Value: !Ref ChatFunction
   AlertTopicArn:
     Value: !Ref AlertTopic
+  KnowledgeBaseId:
+    Value: !Ref KnowledgeBase
+  DataSourceId:
+    Value: !GetAtt KnowledgeBaseDataSource.DataSourceId

@@ -10,13 +10,17 @@ STAGE="${STAGE:-dev}"
 STACK="jachwi-rag-chatbot-${STAGE}"
 REGION="ap-northeast-2"
 ALERT_EMAIL="${ALERT_EMAIL:-}"
+MODEL_ID="${MODEL_ID:-}"        # 비우면 템플릿 기본값 (global.anthropic.claude-sonnet-4-6)
+MODEL_NAME="${MODEL_NAME:-}"    # 예: anthropic.claude-sonnet-4-6
 
 # CloudFront → API Gateway 비밀 헤더 (배포마다 새로 만들어 CloudFront와 Lambda에 같이 반영)
 SECRET="$(openssl rand -hex 24)"
 
 PARAMS=("Stage=$STAGE" "OriginVerifySecret=$SECRET")
 [ -n "$ALERT_EMAIL" ] && PARAMS+=("AlertEmail=$ALERT_EMAIL")
+[ -n "$MODEL_ID" ] && PARAMS+=("GenerationModelId=$MODEL_ID" "GenerationModelName=$MODEL_NAME")
 
+.venv/bin/python scripts/prepare_docs.py
 "$SAM" build --template template.yaml
 "$SAM" deploy \
   --stack-name "$STACK" \
@@ -40,6 +44,24 @@ URL="$(out WebsiteUrl)"
 for p in raw/ pending/ processed/ reports/; do
   aws s3api put-object --bucket "$DOCS_BUCKET" --key "$p" --region "$REGION" >/dev/null
 done
+
+# 데이터 준비 Ⓑ→Ⓒ: 조문 청크를 processed/에 올리고 Knowledge Bases 동기화(임베딩·적재)
+KB_ID="$(out KnowledgeBaseId)"
+DS_ID="$(out DataSourceId)"
+aws s3 sync data/processed/ "s3://$DOCS_BUCKET/processed/" --delete --region "$REGION"
+JOB="$(aws bedrock-agent start-ingestion-job --knowledge-base-id "$KB_ID" --data-source-id "$DS_ID" \
+  --region "$REGION" --query ingestionJob.ingestionJobId --output text)"
+echo "KB 동기화 시작: $JOB"
+while :; do
+  STATUS="$(aws bedrock-agent get-ingestion-job --knowledge-base-id "$KB_ID" --data-source-id "$DS_ID" \
+    --ingestion-job-id "$JOB" --region "$REGION" --query ingestionJob.status --output text)"
+  [[ "$STATUS" == COMPLETE || "$STATUS" == FAILED || "$STATUS" == STOPPED ]] && break
+  sleep 10
+done
+aws bedrock-agent get-ingestion-job --knowledge-base-id "$KB_ID" --data-source-id "$DS_ID" \
+  --ingestion-job-id "$JOB" --region "$REGION" \
+  --query "ingestionJob.[status,statistics,failureReasons]" --output json
+[ "$STATUS" = COMPLETE ] || { echo "KB 동기화 실패: $STATUS"; exit 1; }
 
 aws s3 sync frontend/ "s3://$WEB_BUCKET/" --delete --region "$REGION"
 aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/*" >/dev/null

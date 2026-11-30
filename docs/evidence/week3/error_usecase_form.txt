@@ -1,0 +1,21 @@
+[ERROR]	2026-11-30T06:54:25.822Z	8dfb5c53-24ec-473d-9953-aac6669c1575	chat failed
+Traceback (most recent call last):
+  File "/var/task/app.py", line 353, in handler
+    return chat(event)
+  File "/var/task/app.py", line 288, in chat
+    raw = generate(build_prompt(masked, ctx, hits))
+  File "/var/task/app.py", line 175, in generate
+    res = _get_bedrock_rt().converse(
+        modelId=os.environ["MODEL_ID"],
+    ...<2 lines>...
+        inferenceConfig={"maxTokens": 1200, "temperature": 0.2},
+    )
+  File "/var/lang/lib/python3.13/site-packages/botocore/client.py", line 606, in _api_call
+    return self._make_api_call(operation_name, kwargs)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/var/lang/lib/python3.13/site-packages/botocore/context.py", line 123, in wrapper
+    return func(*args, **kwargs)
+  File "/var/lang/lib/python3.13/site-packages/botocore/client.py", line 1094, in _make_api_call
+    raise error_class(parsed_response, operation_name)
+botocore.errorfactory.ResourceNotFoundException: An error occurred (ResourceNotFoundException) when calling the Converse operation: Model use case details have not been submitted for this account. Fill out the Anthropic use case details form before using the model. If you have already filled out the form, try again in 15 minutes.
+None
