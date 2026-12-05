@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  자취방 계약 안내 RAG 챗봇 - 13주차 MVP (서울 리전).
+  자취방 계약 안내 RAG 챗봇 - 13주차 MVP + 14주차 운영 대시보드 (서울 리전).
   S3(문서/프론트엔드) + CloudFront(OAC) + API Gateway + Lambda + DynamoDB + CloudWatch/SNS
   + Bedrock Knowledge Bases(Titan Text Embeddings V2, S3 Vectors) + Bedrock Claude.
 
@@ -405,6 +405,117 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
 
+  # ───────────── 운영 대시보드 (14주차): 요청 → API → Lambda → Bedrock → 로그 분석 ─────────────
+  # Lambda 로그는 "[INFO] 시각 요청ID {JSON}" 형식이라 Logs Insights에서 parse로 필드를 뽑는다
+  OpsDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub jachwi-rag-chatbot-${Stage}
+      DashboardBody: !Sub |
+        {
+          "start": "-PT3H",
+          "periodOverride": "inherit",
+          "widgets": [
+            {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown": "## 자취방 계약 안내 RAG 챗봇 운영 대시보드 (${Stage})\nCloudFront → API Gateway → Lambda(검색: Bedrock KB / 생성: ${GenerationModelId}) → DynamoDB. 경보: 5XX 1건 이상, Lambda 평균 지연 15초 초과 (5분 기준)"}},
+
+            {"type": "metric", "x": 0, "y": 2, "width": 8, "height": 6, "properties": {"title": "API 요청 수 (1분 합계)", "region": "${AWS::Region}", "view": "timeSeries", "stat": "Sum", "period": 60,
+              "metrics": [["AWS/ApiGateway", "Count", "ApiName", "jachwi-rag-api-${Stage}", {"label": "전체 요청"}]]}},
+            {"type": "metric", "x": 8, "y": 2, "width": 8, "height": 6, "properties": {"title": "API 응답 시간 (ms)", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [["AWS/ApiGateway", "Latency", "ApiName", "jachwi-rag-api-${Stage}", {"stat": "Average", "label": "평균"}],
+                          ["...", {"stat": "p95", "label": "p95"}],
+                          [".", "IntegrationLatency", ".", ".", {"stat": "Average", "label": "Lambda 구간 평균"}]]}},
+            {"type": "metric", "x": 16, "y": 2, "width": 8, "height": 6, "properties": {"title": "API 오류 (1분 합계)", "region": "${AWS::Region}", "view": "timeSeries", "stat": "Sum", "period": 60,
+              "metrics": [["AWS/ApiGateway", "4XXError", "ApiName", "jachwi-rag-api-${Stage}", {"label": "4XX (입력 오류·차단)", "color": "#ff7f0e"}],
+                          [".", "5XXError", ".", ".", {"label": "5XX (서버·Bedrock 오류)", "color": "#d62728"}]]}},
+
+            {"type": "metric", "x": 0, "y": 8, "width": 8, "height": 6, "properties": {"title": "Lambda 실행·오류·스로틀", "region": "${AWS::Region}", "view": "timeSeries", "stat": "Sum", "period": 60,
+              "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${ChatFunction}", {"label": "실행"}],
+                          [".", "Errors", ".", ".", {"label": "오류", "color": "#d62728"}],
+                          [".", "Throttles", ".", ".", {"label": "스로틀", "color": "#9467bd"}]]}},
+            {"type": "metric", "x": 8, "y": 8, "width": 8, "height": 6, "properties": {"title": "Lambda 실행 시간 (ms)", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${ChatFunction}", {"stat": "Average", "label": "평균"}],
+                          ["...", {"stat": "p95", "label": "p95"}],
+                          ["...", {"stat": "Maximum", "label": "최대"}]],
+              "annotations": {"horizontal": [{"label": "지연 경보 15초", "value": 15000, "color": "#d62728"}]}}},
+            {"type": "metric", "x": 16, "y": 8, "width": 8, "height": 6, "properties": {"title": "Lambda 동시 실행 수", "region": "${AWS::Region}", "view": "timeSeries", "stat": "Maximum", "period": 60,
+              "metrics": [["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${ChatFunction}", {"label": "최대 동시 실행"}]]}},
+
+            {"type": "metric", "x": 0, "y": 14, "width": 8, "height": 6, "properties": {"title": "Bedrock 호출 수 (생성 / 임베딩)", "region": "${AWS::Region}", "view": "timeSeries", "stat": "Sum", "period": 60,
+              "metrics": [["AWS/Bedrock", "Invocations", "ModelId", "${GenerationModelId}", {"label": "Claude 답변 생성"}],
+                          ["...", "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.titan-embed-text-v2:0", {"label": "Titan 임베딩 (KB 검색)"}],
+                          [".", "InvocationClientErrors", ".", "${GenerationModelId}", {"label": "Claude 클라이언트 오류", "color": "#d62728"}]]}},
+            {"type": "metric", "x": 8, "y": 14, "width": 8, "height": 6, "properties": {"title": "Claude 응답 시간 (ms)", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [["AWS/Bedrock", "InvocationLatency", "ModelId", "${GenerationModelId}", {"stat": "Average", "label": "평균"}],
+                          ["...", {"stat": "p95", "label": "p95"}]]}},
+            {"type": "metric", "x": 16, "y": 14, "width": 8, "height": 6, "properties": {"title": "Claude 토큰 사용량 (1분 합계, 비용 지표)", "region": "${AWS::Region}", "view": "timeSeries", "stat": "Sum", "period": 60,
+              "metrics": [["AWS/Bedrock", "InputTokenCount", "ModelId", "${GenerationModelId}", {"label": "입력 토큰"}],
+                          [".", "OutputTokenCount", ".", ".", {"label": "출력 토큰"}]]}},
+
+            {"type": "log", "x": 0, "y": 20, "width": 12, "height": 6, "properties": {"title": "단계별 처리 시간 (ms, 5분 평균): 검색 vs 답변 생성", "region": "${AWS::Region}", "view": "timeSeries", "stacked": false,
+              "query": "SOURCE '/aws/lambda/jachwi-rag-chat-${Stage}' | filter @message like '\"event\": \"chat\"' | parse @message '\"retrieveMs\": *, \"generateMs\": *, \"totalMs\": *}' as retrieveMs, generateMs, totalMs | stats avg(retrieveMs) as `검색`, avg(generateMs) as `답변생성`, avg(totalMs) as `전체` by bin(5m)"}},
+            {"type": "log", "x": 12, "y": 20, "width": 12, "height": 6, "properties": {"title": "질문 처리 요약 (대시보드 기간 전체)", "region": "${AWS::Region}", "view": "table",
+              "query": "SOURCE '/aws/lambda/jachwi-rag-chat-${Stage}' | filter @message like '\"event\": \"chat\"' | parse @message '\"noEvidence\": *, \"piiMasked\": [*], \"retrieveMs\": *, \"generateMs\": *, \"totalMs\": *}' as noEvidence, pii, retrieveMs, generateMs, totalMs | stats count(*) as `질문수`, sum(noEvidence = 'true') as `근거없음`, sum(strlen(pii) > 0) as `개인정보가림`, avg(retrieveMs) as `검색평균ms`, avg(generateMs) as `생성평균ms`, avg(totalMs) as `전체평균ms`, pct(totalMs, 95) as `전체p95ms`"}},
+
+            {"type": "log", "x": 0, "y": 26, "width": 12, "height": 6, "properties": {"title": "계약 단계별 질문 수와 근거 없음 건수", "region": "${AWS::Region}", "view": "bar",
+              "query": "SOURCE '/aws/lambda/jachwi-rag-chat-${Stage}' | filter @message like '\"event\": \"chat\"' | parse @message '\"stage\": \"*\", \"hits\": *, \"cited\": [*], \"noEvidence\": *,' as stage, hits, cited, noEvidence | stats count(*) as `질문수`, sum(noEvidence = 'true') as `근거없음` by stage"}},
+            {"type": "log", "x": 12, "y": 26, "width": 12, "height": 6, "properties": {"title": "콜드 스타트와 Lambda 실행 시간", "region": "${AWS::Region}", "view": "table",
+              "query": "SOURCE '/aws/lambda/jachwi-rag-chat-${Stage}' | filter @type = 'REPORT' | stats count(*) as `실행수`, sum(ispresent(@initDuration)) as `콜드스타트`, avg(@initDuration) as `초기화평균ms`, avg(@duration) as `실행평균ms`, max(@maxMemoryUsed / 1000 / 1000) as `최대메모리MB`"}},
+
+            {"type": "log", "x": 0, "y": 32, "width": 24, "height": 5, "properties": {"title": "최근 오류 로그", "region": "${AWS::Region}", "view": "table",
+              "query": "SOURCE '/aws/lambda/jachwi-rag-chat-${Stage}' | fields @timestamp, @requestId, @message | filter @message like '[ERROR]' or @message like 'Task timed out' | sort @timestamp desc | limit 20"}},
+
+            {"type": "alarm", "x": 0, "y": 37, "width": 24, "height": 3, "properties": {"title": "경보 상태",
+              "alarms": ["${ChatErrorsAlarm.Arn}", "${ChatLatencyAlarm.Arn}"]}}
+          ]
+        }
+
+  # Logs Insights 저장 쿼리: 콘솔 Logs Insights 왼쪽 "Saved queries"에서 바로 실행
+  ChatSummaryQuery:
+    Type: AWS::Logs::QueryDefinition
+    Properties:
+      Name: !Sub jachwi-rag-${Stage}/1-질문 처리 요약
+      LogGroupNames: [!Ref ChatFunctionLogGroup]
+      QueryString: |
+        filter @message like '"event": "chat"'
+        | parse @message '"noEvidence": *, "piiMasked": [*], "retrieveMs": *, "generateMs": *, "totalMs": *}' as noEvidence, pii, retrieveMs, generateMs, totalMs
+        | stats count(*) as questions, sum(noEvidence = 'true') as noEvidenceCount, sum(strlen(pii) > 0) as piiMaskedCount,
+          avg(retrieveMs) as retrieveAvg, avg(generateMs) as generateAvg, avg(totalMs) as totalAvg,
+          pct(totalMs, 50) as totalP50, pct(totalMs, 95) as totalP95, max(totalMs) as totalMax
+
+  ChatRequestsQuery:
+    Type: AWS::Logs::QueryDefinition
+    Properties:
+      Name: !Sub jachwi-rag-${Stage}/2-질문별 처리 내역
+      LogGroupNames: [!Ref ChatFunctionLogGroup]
+      QueryString: |
+        filter @message like '"event": "chat"'
+        | parse @message '"stage": "*", "hits": *, "cited": [*], "noEvidence": *, "piiMasked": [*], "retrieveMs": *, "generateMs": *, "totalMs": *}' as stage, hits, cited, noEvidence, pii, retrieveMs, generateMs, totalMs
+        | sort @timestamp desc
+        | limit 200
+        | display @timestamp, stage, hits, cited, noEvidence, pii, retrieveMs, generateMs, totalMs
+
+  ColdStartQuery:
+    Type: AWS::Logs::QueryDefinition
+    Properties:
+      Name: !Sub jachwi-rag-${Stage}/3-콜드 스타트
+      LogGroupNames: [!Ref ChatFunctionLogGroup]
+      QueryString: |
+        filter @type = 'REPORT'
+        | stats count(*) as invocations, sum(ispresent(@initDuration)) as coldStarts,
+          avg(@initDuration) as initAvgMs, avg(@duration) as durationAvgMs, pct(@duration, 95) as durationP95Ms,
+          max(@maxMemoryUsed / 1000 / 1000) as maxMemoryMB
+
+  ErrorLogQuery:
+    Type: AWS::Logs::QueryDefinition
+    Properties:
+      Name: !Sub jachwi-rag-${Stage}/4-오류 로그
+      LogGroupNames: [!Ref ChatFunctionLogGroup]
+      QueryString: |
+        fields @timestamp, @requestId, @message
+        | filter @message like '[ERROR]' or @message like 'Task timed out'
+        | sort @timestamp desc
+        | limit 50
+
 Outputs:
   WebsiteUrl:
     Description: CloudFront 주소 (테스트 페이지)
@@ -422,6 +533,9 @@ Outputs:
     Value: !Ref ConversationsTable
   ChatFunctionName:
     Value: !Ref ChatFunction
+  DashboardUrl:
+    Description: CloudWatch 운영 대시보드
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/jachwi-rag-chatbot-${Stage}
   AlertTopicArn:
     Value: !Ref AlertTopic
   KnowledgeBaseId:

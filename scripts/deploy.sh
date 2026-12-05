@@ -20,7 +20,8 @@ PARAMS=("Stage=$STAGE" "OriginVerifySecret=$SECRET")
 [ -n "$ALERT_EMAIL" ] && PARAMS+=("AlertEmail=$ALERT_EMAIL")
 [ -n "$MODEL_ID" ] && PARAMS+=("GenerationModelId=$MODEL_ID" "GenerationModelName=$MODEL_NAME")
 
-.venv/bin/python scripts/prepare_docs.py
+# SKIP_DOCS=1: 법령 원문을 다시 받지 않고 커밋된 data/processed를 그대로 쓴다 (GitHub API 실패 대비)
+[ "${SKIP_DOCS:-}" = 1 ] || .venv/bin/python scripts/prepare_docs.py
 "$SAM" build --template template.yaml
 "$SAM" deploy \
   --stack-name "$STACK" \
